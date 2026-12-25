@@ -136,6 +136,7 @@ module.exports = fp(async (fastify, options) => {
       }
     }
     await models.contentShare.destroy({ where: { siteId: site.id } });
+    await models.history.destroy({ where: { siteId: site.id } });
     await models.node.destroy({ where: { siteId: site.id } });
     await site.destroy();
   };

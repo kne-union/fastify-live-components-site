@@ -310,6 +310,9 @@ module.exports = fp(async (fastify, options) => {
           }
           await share.destroy();
         }
+        await models.history.destroy({
+          where: { siteId, nodeId: String(node.id) }
+        });
       }
       await node.destroy();
     }

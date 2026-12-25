@@ -1,11 +1,12 @@
 const fp = require('fastify-plugin');
 const { allowCors, handleOptions, normalizeHooks } = require('../utils/cors');
-const { str, bool, any, list, obj, success, PERMISSION, SITE_STATUS, nodeBase, treeNode, contentShare } = require('../schema/response');
+const { str, bool, any, list, obj, success, empty, PERMISSION, SITE_STATUS, nodeBase, treeNode, contentShare, historySummary, historyDetail } = require('../schema/response');
 
 const TAG_SITE = 'Live组件站点-站点信息';
 const TAG_AI = 'Live组件站点-AI';
 const TAG_FILE = 'Live组件站点-文件';
 const TAG_SHARE = 'Live组件站点-内容分享';
+const TAG_HISTORY = 'Live组件站点-编辑历史';
 
 const ENTRY_HINT = '通过站点短码 shorten 鉴权（站点须存在且为开启状态，关闭返回 403，短码无效返回 401），允许任意 Origin 跨域';
 
@@ -375,6 +376,141 @@ module.exports = fp(async (fastify, options) => {
     },
     async request => {
       return services.node.save(request.authenticatePayload, request.body);
+    }
+  );
+
+  fastify.get(
+    `${options.prefix}/:shorten/history/list`,
+    {
+      onRequest: withEntryAuth,
+      schema: {
+        tags: [TAG_HISTORY],
+        summary: '列出文件编辑历史',
+        description: `${ENTRY_HINT}。只返回摘要，不含文件内容；按创建时间从早到晚排列`,
+        params: shortenParams,
+        query: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string', description: '文件节点 ID' }
+          }
+        },
+        response: success('历史摘要列表', {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            entries: list('历史摘要', historySummary)
+          }
+        })
+      }
+    },
+    async request => {
+      return services.history.list(request.authenticatePayload, request.query);
+    }
+  );
+
+  fastify.get(
+    `${options.prefix}/:shorten/history/get`,
+    {
+      onRequest: withEntryAuth,
+      schema: {
+        tags: [TAG_HISTORY],
+        summary: '读取单条编辑历史',
+        description: `${ENTRY_HINT}。记录不存在时返回 null，避免编辑器把 404 当成站点不支持历史`,
+        params: shortenParams,
+        query: {
+          type: 'object',
+          required: ['id', 'historyId'],
+          properties: {
+            id: { type: 'string', description: '文件节点 ID' },
+            historyId: { type: 'string', description: '历史记录 ID' }
+          }
+        },
+        response: success('历史详情，不存在时为 null', historyDetail)
+      }
+    },
+    async request => {
+      return services.history.get(request.authenticatePayload, request.query);
+    }
+  );
+
+  fastify.post(
+    `${options.prefix}/:shorten/history/append`,
+    {
+      onRequest: withEntryAuth,
+      schema: {
+        tags: [TAG_HISTORY],
+        summary: '追加一条编辑历史',
+        description: `${ENTRY_HINT}。只读节点返回 403。传入 afterId 时丢弃该条之后的历史再追加。超出条数或体积上限时删除最早记录`,
+        params: shortenParams,
+        body: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string', description: '文件节点 ID' },
+            afterId: { type: 'string', description: '保留到该历史记录为止，其后的记录删除后再追加' },
+            action: { type: 'string', description: '历史动作，缺省为 edit' },
+            label: { type: 'string', description: '历史摘要' },
+            path: { type: 'string', description: '变更路径' },
+            content: { type: 'string', description: '该条历史对应的文件内容' },
+            maxEntries: { type: 'number', description: '最多保留条数，上限 50' },
+            maxBytes: { type: 'number', description: '历史内容体积上限，单位字节，上限 8388608' }
+          }
+        },
+        response: success('新追加的历史摘要', historySummary)
+      }
+    },
+    async request => {
+      return services.history.append(request.authenticatePayload, request.body || {});
+    }
+  );
+
+  fastify.post(
+    `${options.prefix}/:shorten/history/remove`,
+    {
+      onRequest: withEntryAuth,
+      schema: {
+        tags: [TAG_HISTORY],
+        summary: '删除一条编辑历史',
+        description: `${ENTRY_HINT}。只读节点返回 403。记录不存在时仍返回空对象`,
+        params: shortenParams,
+        body: {
+          type: 'object',
+          required: ['id', 'historyId'],
+          properties: {
+            id: { type: 'string', description: '文件节点 ID' },
+            historyId: { type: 'string', description: '历史记录 ID' }
+          }
+        },
+        response: empty('删除成功，返回空对象')
+      }
+    },
+    async request => {
+      return services.history.remove(request.authenticatePayload, request.body || {});
+    }
+  );
+
+  fastify.post(
+    `${options.prefix}/:shorten/history/clear`,
+    {
+      onRequest: withEntryAuth,
+      schema: {
+        tags: [TAG_HISTORY],
+        summary: '清空文件编辑历史',
+        description: `${ENTRY_HINT}。只读节点返回 403。不修改当前文件内容`,
+        params: shortenParams,
+        body: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string', description: '文件节点 ID' }
+          }
+        },
+        response: empty('清空成功，返回空对象')
+      }
+    },
+    async request => {
+      return services.history.clear(request.authenticatePayload, request.body || {});
     }
   );
 

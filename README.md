@@ -20,6 +20,7 @@ npm i --save @kne/fastify-live-components-site
 
 - 管理端：创建/修改/开启关闭/删除站点，签发含 shorten 的访问 host
 - 公开端：`{prefix}/{shorten}/*` 文件树读写，路径 shorten 校验，无需登录
+- 公开端按文件保存编辑历史：`history/list`、`history/get`、`history/append`、`history/remove`、`history/clear`
 - `GET {prefix}/content/{contentShorten}`：直出后端已保存 content（`text/plain`）；短码由 `content-share` 签发，URL **不含**站点 shorten，可设有效期并可管理删除
 
 
@@ -96,6 +97,11 @@ npm i --save @kne/fastify-live-components-site
 | POST | `{host}/createFolder` | `{ parentId, name }` |
 | POST | `{host}/create` | `{ parentId, name, content? }` |
 | POST | `{host}/save` | `{ id, content }` |
+| GET | `{host}/history/list?id=` | 文件编辑历史摘要 `{ entries: [{ id, createdAt, action, label, path }] }`，`createdAt` 为毫秒时间戳 |
+| GET | `{host}/history/get?id=&historyId=` | 单条历史，含 `content`；不存在返回 `null` |
+| POST | `{host}/history/append` | `{ id, content, afterId?, action?, label?, path?, maxEntries?, maxBytes? }`，返回新摘要。只读文件返回 403 |
+| POST | `{host}/history/remove` | `{ id, historyId }` |
+| POST | `{host}/history/clear` | `{ id }`，清空该文件历史，不改当前内容 |
 | POST | `{host}/rename` | `{ id, name }` |
 | POST | `{host}/remove` | `{ ids: string[] }` |
 | POST | `{host}/ai/start` | 创建 AI 流任务；见下 |
