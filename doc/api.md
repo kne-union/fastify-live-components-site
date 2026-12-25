@@ -67,6 +67,11 @@
 | POST | `{host}/createFolder` | `{ parentId, name }` |
 | POST | `{host}/create` | `{ parentId, name, content? }` |
 | POST | `{host}/save` | `{ id, content }` |
+| GET | `{host}/history/list?id=` | 文件编辑历史摘要 `{ entries: [{ id, createdAt, action, label, path }] }`，`createdAt` 为毫秒时间戳 |
+| GET | `{host}/history/get?id=&historyId=` | 单条历史，含 `content`；不存在返回 `null` |
+| POST | `{host}/history/append` | `{ id, content, afterId?, action?, label?, path?, maxEntries?, maxBytes? }`，返回新摘要。只读文件返回 403 |
+| POST | `{host}/history/remove` | `{ id, historyId }` |
+| POST | `{host}/history/clear` | `{ id }`，清空该文件历史，不改当前内容 |
 | POST | `{host}/rename` | `{ id, name }` |
 | POST | `{host}/remove` | `{ ids: string[] }` |
 | POST | `{host}/ai/start` | 创建 AI 流任务；见下 |

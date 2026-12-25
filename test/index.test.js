@@ -497,6 +497,130 @@ describe('@kne/fastify-live-components-site', function () {
     });
   });
 
+  describe('编辑历史', () => {
+    let site;
+    let file;
+
+    beforeEach(async () => {
+      site = (
+        await fastify.inject({
+          method: 'POST',
+          url: `${prefix}/site/create`,
+          payload: { name: 'History Site' }
+        })
+      ).json();
+      file = (
+        await fastify.inject({
+          method: 'POST',
+          url: `${site.host}/create`,
+          payload: { name: 'card.jsx', content: 'v1' }
+        })
+      ).json();
+    });
+
+    it('should append, list, get, remove and clear file history', async () => {
+      const first = (
+        await fastify.inject({
+          method: 'POST',
+          url: `${site.host}/history/append`,
+          payload: { id: file.id, action: 'edit', label: '初始', content: 'v1' }
+        })
+      ).json();
+      expect(first.id).to.be.a('string');
+      expect(first.content).to.equal(undefined);
+      expect(first.createdAt).to.be.a('number');
+
+      const second = (
+        await fastify.inject({
+          method: 'POST',
+          url: `${site.host}/history/append`,
+          payload: { id: file.id, afterId: first.id, label: '修改', path: 'src/index.jsx', content: 'v2' }
+        })
+      ).json();
+
+      const listed = (
+        await fastify.inject({
+          method: 'GET',
+          url: `${site.host}/history/list?id=${file.id}`
+        })
+      ).json();
+      expect(listed.entries.map(item => item.id)).to.deep.equal([first.id, second.id]);
+      expect(listed.entries[1].path).to.equal('src/index.jsx');
+      expect(listed.entries[1].content).to.equal(undefined);
+
+      const detail = (
+        await fastify.inject({
+          method: 'GET',
+          url: `${site.host}/history/get?id=${file.id}&historyId=${second.id}`
+        })
+      ).json();
+      expect(detail.content).to.equal('v2');
+
+      const missing = await fastify.inject({
+        method: 'GET',
+        url: `${site.host}/history/get?id=${file.id}&historyId=missing`
+      });
+      expect(missing.statusCode).to.equal(200);
+      expect(missing.json()).to.equal(null);
+
+      const branched = (
+        await fastify.inject({
+          method: 'POST',
+          url: `${site.host}/history/append`,
+          payload: { id: file.id, afterId: first.id, label: '分支', content: 'v3' }
+        })
+      ).json();
+      const afterBranch = (
+        await fastify.inject({
+          method: 'GET',
+          url: `${site.host}/history/list?id=${file.id}`
+        })
+      ).json();
+      expect(afterBranch.entries.map(item => item.id)).to.deep.equal([first.id, branched.id]);
+
+      await fastify.inject({
+        method: 'POST',
+        url: `${site.host}/history/remove`,
+        payload: { id: file.id, historyId: branched.id }
+      });
+      const afterRemove = (
+        await fastify.inject({
+          method: 'GET',
+          url: `${site.host}/history/list?id=${file.id}`
+        })
+      ).json();
+      expect(afterRemove.entries.map(item => item.id)).to.deep.equal([first.id]);
+
+      await fastify.inject({
+        method: 'POST',
+        url: `${site.host}/history/clear`,
+        payload: { id: file.id }
+      });
+      const afterClear = (
+        await fastify.inject({
+          method: 'GET',
+          url: `${site.host}/history/list?id=${file.id}`
+        })
+      ).json();
+      expect(afterClear.entries).to.deep.equal([]);
+    });
+
+    it('should drop history when the file is removed', async () => {
+      await fastify.inject({
+        method: 'POST',
+        url: `${site.host}/history/append`,
+        payload: { id: file.id, content: 'v1' }
+      });
+      await fastify.inject({
+        method: 'POST',
+        url: `${site.host}/remove`,
+        payload: { ids: [file.id] }
+      });
+      const count = await fastify.liveComponentsSite.models.history.count();
+      expect(count).to.equal(0);
+    });
+  });
+
   describe('接口文档', () => {
     it('所有路由都有 tags、summary，参数都有用途说明，并声明 200 响应', async () => {
       await fastify.close();
@@ -529,7 +653,7 @@ describe('@kne/fastify-live-components-site', function () {
         checkProps(`${name} query`, schema.querystring || schema.query);
         checkProps(`${name} params`, schema.params);
       });
-      expect(routes.length).to.equal(20);
+      expect(routes.length).to.equal(25);
       expect(missing).to.deep.equal([]);
     });
   });

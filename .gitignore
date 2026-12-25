@@ -130,3 +130,6 @@ build
 pnpm-lock.yaml
 package-lock.json
 data/
+
+prompts
+graphify-out

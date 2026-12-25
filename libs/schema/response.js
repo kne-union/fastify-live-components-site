@@ -47,4 +47,21 @@ const contentShare = obj('内容分享短链', {
   createdAt: any('创建时间')
 });
 
-module.exports = { str, num, bool, any, list, obj, success, empty, PERMISSION, SITE_STATUS, site, nodeBase, treeNode, contentShare };
+const historySummary = obj('历史摘要，不含文件内容', {
+  id: any('历史记录 ID（字符串）'),
+  createdAt: num('创建时间，毫秒时间戳'),
+  action: str('历史动作'),
+  label: str('历史摘要'),
+  path: str('变更路径，没有则为空字符串')
+});
+
+const historyDetail = obj('单条历史，含文件内容', {
+  id: any('历史记录 ID（字符串）'),
+  createdAt: num('创建时间，毫秒时间戳'),
+  action: str('历史动作'),
+  label: str('历史摘要'),
+  path: str('变更路径，没有则为空字符串'),
+  content: str('该条历史对应的文件内容')
+});
+
+module.exports = { str, num, bool, any, list, obj, success, empty, PERMISSION, SITE_STATUS, site, nodeBase, treeNode, contentShare, historySummary, historyDetail };
