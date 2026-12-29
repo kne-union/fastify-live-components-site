@@ -4,6 +4,10 @@
 
 Fastify 插件：为 LiveComponentEditor 提供远程站点文件树与短链访问管理
 
+### 关键词
+
+fastify, live-components, file-tree, shorten, fastify-plugin
+
 ### 安装
 
 ```shell
@@ -12,11 +16,11 @@ npm i --save @kne/fastify-live-components-site
 
 ### 概述
 
-# Live Components Site
+#### Live Components Site
 
 为 `LiveComponentEditor` 提供远程站点文件树 API，并通过 shorten 短码免登录访问；站点链接由 admin 管理。
 
-## 能力
+##### 能力
 
 - 管理端：创建/修改/开启关闭/删除站点，签发含 shorten 的访问 host
 - 公开端：`{prefix}/{shorten}/*` 文件树读写，路径 shorten 校验，无需登录
@@ -28,9 +32,9 @@ npm i --save @kne/fastify-live-components-site
 
 ### API
 
-# API
+#### API
 
-## 配置项
+##### 配置项
 
 | 属性名 | 说明 | 类型 | 默认值 |
 |-----|----|----|-----|
@@ -47,7 +51,7 @@ npm i --save @kne/fastify-live-components-site
 | entryRequireSignature | 站点入口是否只允许 open-api 签名认证（live-studio 场景） | boolean | `false` |
 | ai | AI 生成配置 | object | 见下表 |
 
-### ai
+###### ai
 
 | 属性名 | 说明 | 类型 | 默认值 |
 |-----|----|----|-----|
@@ -60,7 +64,7 @@ npm i --save @kne/fastify-live-components-site
 
 提示词（refine/generate）仅插件内置，不允许外部传入。
 
-### getAuthenticate(type)
+###### getAuthenticate(type)
 
 | type | 默认 |
 |------|------|
@@ -68,11 +72,11 @@ npm i --save @kne/fastify-live-components-site
 | `entryAccess` | 入口访问鉴权（登录拦截），与 open-api 签名认证为「或」关系；默认 `[]` |
 | `site` / `site:create` / `site:manage` | `[authenticate.user, authenticate.admin]` |
 
-### 入口认证（live-studio 签名 / 其他登录）
+###### 入口认证（live-studio 签名 / 其他登录）
 
 入口（`:shorten/*`）先通过 `getAuthenticate('entry')` 解析站点短码并检查状态，再校验访问鉴权：携带 `x-openapi-*` 签名头时走 `getSignatureAuthenticate()`（默认 `@kne/fastify-signature` 的 `authenticate.openApi`），签名失败直接 401；否则执行 `getAuthenticate('entryAccess')` 登录拦截；`entryRequireSignature: true` 时只允许签名认证。插件不保存、不签发、不管理密钥，密钥生命周期由宿主决定；站点管理接口与其他接口仍走登录认证。
 
-## 管理端（需登录 admin）
+##### 管理端（需登录 admin）
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
@@ -86,7 +90,7 @@ npm i --save @kne/fastify-live-components-site
 
 站点字段：`status` `open` 开启 / `closed` 关闭；关闭后公开 API 返回 403，host/shorten 不变。站点与 shorten 均不过期。
 
-## 公开端（path 含 shorten，登录拦截或签名认证）
+##### 公开端（path 含 shorten，登录拦截或签名认证）
 
 `host` 形态：`{origin}{prefix}/{shorten}`
 
@@ -114,7 +118,7 @@ npm i --save @kne/fastify-live-components-site
 | POST | `{host}/ai/start` | 创建 AI 流任务；见下 |
 | GET | `{host}/ai/stream?token=` | SSE 流式输出 |
 
-### AI（需 `options.ai.getAIModel`）
+###### AI（需 `options.ai.getAIModel`）
 
 按 [.live 包规范 1.0.0](https://github.com/kne-union/live-package-rfc) 讨论并生成完整的 `.live` 包文件集合。
 
@@ -146,7 +150,7 @@ npm i --save @kne/fastify-live-components-site
 
 错误：无效/过期 shorten → 401；站点关闭 → 403。
 
-## Shorten target
+##### Shorten target
 
 ```json
 { "type": "live-components-site", "siteId": "<id>" }
