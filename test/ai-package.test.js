@@ -1,5 +1,23 @@
 const { expect } = require('chai');
-const { MockLanguageModelV3, convertArrayToReadableStream } = require('ai/test');
+const { MockLanguageModelV3, MockLanguageModelV4, convertArrayToReadableStream } = require('ai/test');
+
+// ai 7.1 起使用 LanguageModelV4：text-delta 需要 text-start/end 包裹，finishReason 为 { unified, raw }
+const MockModel = MockLanguageModelV4 || MockLanguageModelV3;
+const isV4Model = Boolean(MockLanguageModelV4);
+const normalizeParts = parts =>
+  parts.flatMap(part => {
+    if (isV4Model && part.type === 'text-delta') {
+      return [
+        { type: 'text-start', id: 'txt' },
+        { type: 'text-delta', id: 'txt', delta: part.delta },
+        { type: 'text-end', id: 'txt' }
+      ];
+    }
+    if (isV4Model && part.type === 'finish') {
+      return [{ ...part, finishReason: { unified: part.finishReason, raw: part.finishReason } }];
+    }
+    return [part];
+  });
 const { createFastify } = require('./helpers/app');
 const { parsePackageInput, validateLivePackage, isValidPackagePath } = require('../libs/ai/validate-package');
 const { buildGenerateSystemPrompt, buildRefineSystemPrompt } = require('../libs/ai/prompts');
@@ -39,11 +57,11 @@ const parseSse = payload =>
 
 const createMockModel = steps => {
   let calls = 0;
-  return new MockLanguageModelV3({
+  return new MockModel({
     doStream: async () => {
       const parts = steps[calls] || [{ type: 'text-delta', delta: '' }];
       calls += 1;
-      return { stream: convertArrayToReadableStream(parts) };
+      return { stream: convertArrayToReadableStream(normalizeParts(parts)) };
     }
   });
 };
