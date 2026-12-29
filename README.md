@@ -116,25 +116,29 @@ npm i --save @kne/fastify-live-components-site
 
 ### AI（需 `options.ai.getAIModel`）
 
+按 [.live 包规范 1.0.0](https://github.com/kne-union/live-package-rfc) 讨论并生成完整的 `.live` 包文件集合。
+
 `POST {host}/ai/start` body：
 
 ```js
 {
   mode: 'refine' | 'generate',
   messages: [{ role: 'user'|'assistant', content: string }],
-  content?: string,
-  scope?: object,
-  props?: object,
+  pkg?: { manifest: object, files: Record<string, string> },
+  files?: Record<string, string>,
+  manifest?: object,
   libs?: string[],
   remotes?: [{ name, version, packageName? }],
-  selection?: { startLine, endLine, code, label }
+  selection?: { path?, startLine?, endLine?, code?, label? }
 }
 ```
 
-返回 `{ streamToken }`。随后 `GET {host}/ai/stream?token=` 以 SSE 推送：
-
-- `{ text, done: false }` 增量文本
-- `{ done: true, suggestedScope?, suggestedProps? }` 结束（生成阶段可通过工具声明组件域 / 组件参数）
+- `files` 或 `pkg.files` 必填（键为相对包根的路径，值为 UTF-8 文本，含 `manifest.json`）；旧版 `content` / `scope` / `props` 字段已不再支持，传入返回 400。
+- 返回 `{ streamToken }`。随后 `GET {host}/ai/stream?token=` 以 SSE 推送：
+  - `refine`：`{ text, done: false }` 增量文本 → `{ done: true }`
+  - `generate`：`{ file, content, done: false }` 逐文件事件 → `{ done: true, files, manifest, changedFiles, errors? }`（`files` 为合并后的完整包文件树，`errors` 为规范 1.0.0 校验错误）
+- 生成阶段模型通过 `writeFile` / `validatePackage` / `getComponentExample` 工具交付文件；服务端按规范 1.0.0 校验路径、清单、层隔离、scope/libs/样式/props 与环。
+- 静态资源（`.json` / `.svg` / `.txt` / `.md` 等文本资源）不写入清单，源码通过 `assets.url/text/json` 读取；图片等二进制资源需由宿主保留或另行上传（JSON 接口仅传输 UTF-8 文本）。
 
 前端从 `@kne/remote-loader` preset 收集 `remotes`，并从当前环境合并 `libs` 键名一并上传。服务端按「库名/版本」缓存组件文档索引（`load-npm-info` + `md-doc`）。
 
