@@ -122,24 +122,26 @@ module.exports = fp(async (fastify, options) => {
       schema: {
         tags: [TAG_AI],
         summary: '创建 AI 流式任务，返回 streamToken',
-        description: `${ENTRY_HINT}。站点未开启 AI 返回 403；refine 模式 messages 不能为空。任务暂存于内存，2 分钟内需用 streamToken 调用 ai/stream 消费`,
+        description: `${ENTRY_HINT}。按 .live 包规范 1.0.0 工作；必须提供 files 或 pkg.files，不接受旧版 content/scope/props。站点未开启 AI 返回 403；refine 模式 messages 不能为空。任务暂存于内存，2 分钟内需用 streamToken 调用 ai/stream 消费`,
         params: shortenParams,
         body: {
           type: 'object',
           properties: {
-            mode: { type: 'string', description: '任务模式：generate 生成代码，其它值按 refine（完善需求对话）处理' },
+            mode: { type: 'string', description: '任务模式：generate 生成 .live 包文件，其它值按 refine（完善需求对话）处理' },
             messages: { type: 'array', description: '对话历史，元素形如 { role: user|assistant, content }，其它 role 或空 content 会被忽略' },
-            content: { type: 'string', description: '编辑器当前整份源码' },
-            scope: { type: 'object', description: '编辑器当前 scope（可用变量/组件声明）' },
-            props: { description: '编辑器当前组件参数，形如 { name: { type, defaultValue } }；非对象时忽略' },
-            libs: { type: 'array', description: '可用依赖库标识列表，元素会转为字符串' },
-            remotes: { type: 'array', description: '可用远程组件包列表，用于在 stream 阶段拉取组件文档索引' },
+            pkg: { type: 'object', description: '当前 .live 包对象 { manifest, files }；files 为相对包根路径到 UTF-8 文本的映射' },
+            files: { type: 'object', description: '当前 .live 包文件树（含 manifest.json），键为相对包根路径，值为 UTF-8 文本' },
+            manifest: { type: 'object', description: '可选：显式传入当前清单对象，提供时会同步写入 files["manifest.json"]' },
+            libs: { type: 'array', description: '宿主可用工具库名列表（或含 name 的对象数组）' },
+            remotes: { type: 'array', description: '可用远程组件包列表，用于在 stream 阶段拉取组件文档索引并参与 scope 校验' },
             selection: {
               type: 'object',
               description: '编辑器选中片段；传入时 AI 只针对选中部分',
               properties: {
+                path: { type: 'string', description: '选中片段所在包内路径' },
                 code: { description: '选中片段源码' },
                 startLine: { description: '选中片段起始行' },
+                endLine: { description: '选中片段结束行' },
                 label: { description: '选中片段名称，用于提示' }
               }
             }
@@ -166,7 +168,7 @@ module.exports = fp(async (fastify, options) => {
       schema: {
         tags: [TAG_AI],
         summary: 'SSE 推送 AI 流式输出',
-        description: `${ENTRY_HINT}。token 只能消费一次，无效或过期返回 404；成功后以 text/event-stream 推送 data: {...} 事件直到结束`,
+        description: `${ENTRY_HINT}。token 只能消费一次，无效或过期返回 404；generate 模式推送 { file, content, done:false } 文件事件，结束推送 { done:true, files, manifest, changedFiles, errors? }；refine 模式推送 { text, done:false } 与 { done:true }`,
         params: shortenParams,
         query: {
           type: 'object',

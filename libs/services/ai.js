@@ -3,6 +3,7 @@ const { Forbidden, BadRequest, NotFound } = require('http-errors');
 const { ensureRemotesCatalogs } = require('../ai/catalog');
 const { createStreamJob, takeStreamJob } = require('../ai/stream-store');
 const { runAiStream } = require('../ai/run');
+const { parsePackageInput } = require('../ai/validate-package');
 const { normalizeHooks } = require('../utils/cors');
 
 module.exports = fp(async (fastify, options) => {
@@ -47,13 +48,27 @@ module.exports = fp(async (fastify, options) => {
       throw new Forbidden('AI 未配置');
     }
 
+    ['content', 'scope', 'props'].forEach(field => {
+      if (Object.prototype.hasOwnProperty.call(body, field)) {
+        throw new BadRequest(`不再支持旧版字段 ${field}；请传入 .live 包 files 或 pkg`);
+      }
+    });
+
+    const parsed = parsePackageInput(body);
+    if (parsed.error) {
+      throw new BadRequest(parsed.error);
+    }
+
     const mode = body.mode === 'generate' ? 'generate' : 'refine';
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const remotes = Array.isArray(body.remotes) ? body.remotes : [];
-    const libs = Array.isArray(body.libs) ? body.libs.map(String) : [];
-    const scope = body.scope && typeof body.scope === 'object' ? body.scope : {};
-    const props = body.props && typeof body.props === 'object' ? body.props : {};
-    const content = typeof body.content === 'string' ? body.content : '';
+    const libs = Array.isArray(body.libs)
+      ? body.libs
+          .map(item => (item && typeof item === 'object' ? item.name : item))
+          .filter(Boolean)
+          .map(String)
+      : [];
+    const hostRemotes = remotes.map(item => (item && typeof item === 'object' ? item.remote || item.name : item)).filter(Boolean);
     const selection = body.selection && typeof body.selection === 'object' ? body.selection : null;
 
     if (mode === 'refine' && !messages.length) {
@@ -66,10 +81,10 @@ module.exports = fp(async (fastify, options) => {
       messages,
       remotes,
       libs,
-      scope,
-      props,
-      content,
+      hostRemotes,
       selection,
+      files: parsed.files,
+      manifest: parsed.manifest,
       catalogs: null,
       catalogOptions: options,
       getAIModel: options.ai.getAIModel

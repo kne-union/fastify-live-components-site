@@ -460,7 +460,23 @@ describe('@kne/fastify-live-components-site', function () {
           mode: 'refine',
           messages: [{ role: 'user', content: '加一个按钮' }],
           libs: ['lodash'],
-          remotes: []
+          remotes: [],
+          files: {
+            'manifest.json': JSON.stringify({
+              specVersion: '1.0.0',
+              name: 'Demo',
+              version: '1.0.0',
+              entry: 'src/index.jsx',
+              scope: {},
+              libs: [],
+              dependencies: {},
+              components: {},
+              styles: [],
+              styleDependencies: [],
+              props: { schema: { type: 'object', properties: {} }, defaults: {} }
+            }),
+            'src/index.jsx': '<Antd.Button>按钮</Antd.Button>\n'
+          }
         }
       });
       expect(start.statusCode).to.equal(200);
