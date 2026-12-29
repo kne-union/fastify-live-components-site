@@ -1,5 +1,6 @@
 const fp = require('fastify-plugin');
 const { allowCors, handleOptions, normalizeHooks } = require('../utils/cors');
+const { createEntryAccessAuthenticate } = require('../utils/entry-auth');
 const { str, bool, any, list, obj, success, empty, PERMISSION, SITE_STATUS, nodeBase, treeNode, contentShare, historySummary, historyDetail } = require('../schema/response');
 
 const TAG_SITE = 'Live组件站点-站点信息';
@@ -8,7 +9,7 @@ const TAG_FILE = 'Live组件站点-文件';
 const TAG_SHARE = 'Live组件站点-内容分享';
 const TAG_HISTORY = 'Live组件站点-编辑历史';
 
-const ENTRY_HINT = '通过站点短码 shorten 鉴权（站点须存在且为开启状态，关闭返回 403，短码无效返回 401），允许任意 Origin 跨域';
+const ENTRY_HINT = '通过站点短码 shorten 定位站点（站点须存在且为开启状态，关闭返回 403，短码无效返回 401）；访问鉴权支持插件配置的登录拦截或 open-api 签名认证（x-openapi-*），允许任意 Origin 跨域';
 
 const shortenParams = {
   type: 'object',
@@ -25,7 +26,12 @@ const fileNode = obj('文件节点', nodeBase);
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
   const entryAuth = options.getAuthenticate('entry');
-  const withEntryAuth = [allowCors, ...normalizeHooks(entryAuth)];
+  const entryAccessAuthenticate = createEntryAccessAuthenticate({
+    candidates: normalizeHooks(options.getAuthenticate('entryAccess')),
+    signatureAuthenticate: typeof options.getSignatureAuthenticate === 'function' ? options.getSignatureAuthenticate() : null,
+    requireSignature: !!options.entryRequireSignature
+  });
+  const withEntryAuth = [allowCors, ...normalizeHooks(entryAuth), entryAccessAuthenticate];
 
   // 预检：内容访问 + 站点公开入口（不含 /site 管理）
   fastify.options(
@@ -87,7 +93,19 @@ module.exports = fp(async (fastify, options) => {
             name: str('站点名称'),
             status: str(SITE_STATUS),
             defaultPermission: str(`新建节点默认${PERMISSION}`),
-            aiEnabled: bool('是否可用 AI 生成：插件配置了 ai.getAIModel 且站点 options.aiEnabled 不为 false')
+            aiEnabled: bool('是否可用 AI 生成：插件配置了 ai.getAIModel 且站点 options.aiEnabled 不为 false'),
+            capabilities: obj('站点支持的能力', {
+              ai: bool('是否支持 AI 生成'),
+              fileTree: bool('是否支持文件树'),
+              fileWrite: bool('是否可写（defaultPermission 为 rw）'),
+              contentShare: bool('是否支持内容分享'),
+              history: bool('是否支持编辑历史'),
+              auth: obj('入口鉴权方式', {
+                signature: bool('是否支持 open-api 签名认证'),
+                login: bool('是否支持插件配置的登录拦截'),
+                requireSignature: bool('是否只允许签名认证')
+              })
+            })
           }
         })
       }

@@ -3,6 +3,7 @@ const { Forbidden, BadRequest, NotFound } = require('http-errors');
 const { ensureRemotesCatalogs } = require('../ai/catalog');
 const { createStreamJob, takeStreamJob } = require('../ai/stream-store');
 const { runAiStream } = require('../ai/run');
+const { normalizeHooks } = require('../utils/cors');
 
 module.exports = fp(async (fastify, options) => {
   const isAiEnabledForSite = site => {
@@ -15,11 +16,26 @@ module.exports = fp(async (fastify, options) => {
 
   const getInfo = async authenticatePayload => {
     const site = authenticatePayload.site;
+    const aiEnabled = isAiEnabledForSite(site);
+    const signatureEnabled = typeof options.getSignatureAuthenticate === 'function' && !!options.getSignatureAuthenticate();
+    const loginEnabled = !options.entryRequireSignature && normalizeHooks(options.getAuthenticate('entryAccess')).length > 0;
     return {
       name: site.name,
       status: site.status,
       defaultPermission: site.defaultPermission,
-      aiEnabled: isAiEnabledForSite(site)
+      aiEnabled,
+      capabilities: {
+        ai: aiEnabled,
+        fileTree: true,
+        fileWrite: site.defaultPermission === 'rw',
+        contentShare: true,
+        history: true,
+        auth: {
+          signature: signatureEnabled,
+          login: loginEnabled,
+          requireSignature: !!options.entryRequireSignature
+        }
+      }
     };
   };
 

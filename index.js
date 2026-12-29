@@ -29,6 +29,10 @@ module.exports = fp(
           }
           return fastify.shorten.services;
         },
+        // open-api 签名鉴权：已注册 @kne/fastify-signature 时自动接入 authenticate.openApi
+        getSignatureAuthenticate: () => fastify.signature?.authenticate?.openApi || null,
+        // true 时站点入口只允许 open-api 签名认证（live-studio）；false 时登录拦截与签名任一通过
+        entryRequireSignature: false,
         getAuthenticate: type => {
           if (type === 'entry') {
             return [
@@ -36,6 +40,10 @@ module.exports = fp(
                 await fastify[options.name].services.site.authenticateEntry(request);
               }
             ];
+          }
+          // 站点入口的登录拦截方式与 open-api 签名认证是「或」关系；默认不附加登录要求
+          if (type === 'entryAccess') {
+            return [];
           }
           if (!fastify.account) {
             return [
