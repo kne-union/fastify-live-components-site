@@ -43,6 +43,8 @@ npm i --save @kne/fastify-live-components-site
 | getContentHost | 内容短链基址（不含站点 shorten） | `() => string` | `` `${prefix}` `` → 访问路径 `` `${prefix}/content/{code}` `` |
 | getShortenServices | 注入 shorten 服务 | `() => services` | `() => fastify.shorten.services` |
 | getAuthenticate | 按功能返回鉴权中间件 | `(type) => middleware[]` | 见下表 |
+| getSignatureAuthenticate | 注入 open-api 签名鉴权中间件；已注册 `@kne/fastify-signature` 时自动取 `authenticate.openApi` | `() => middleware \| null` | `() => fastify.signature?.authenticate?.openApi \|\| null` |
+| entryRequireSignature | 站点入口是否只允许 open-api 签名认证（live-studio 场景） | boolean | `false` |
 | ai | AI 生成配置 | object | 见下表 |
 
 ### ai
@@ -62,8 +64,13 @@ npm i --save @kne/fastify-live-components-site
 
 | type | 默认 |
 |------|------|
-| `entry` | 校验 path `:shorten`，写入 `request.authenticatePayload` |
+| `entry` | 校验 path `:shorten`，写入 `request.authenticatePayload`；所有入口请求都必须通过 |
+| `entryAccess` | 入口访问鉴权（登录拦截），与 open-api 签名认证为「或」关系；默认 `[]` |
 | `site` / `site:create` / `site:manage` | `[authenticate.user, authenticate.admin]` |
+
+### 入口认证（live-studio 签名 / 其他登录）
+
+入口（`:shorten/*`）先通过 `getAuthenticate('entry')` 解析站点短码并检查状态，再校验访问鉴权：携带 `x-openapi-*` 签名头时走 `getSignatureAuthenticate()`（默认 `@kne/fastify-signature` 的 `authenticate.openApi`），签名失败直接 401；否则执行 `getAuthenticate('entryAccess')` 登录拦截；`entryRequireSignature: true` 时只允许签名认证。插件不保存、不签发、不管理密钥，密钥生命周期由宿主决定；站点管理接口与其他接口仍走登录认证。
 
 ## 管理端（需登录 admin）
 
@@ -79,7 +86,7 @@ npm i --save @kne/fastify-live-components-site
 
 站点字段：`status` `open` 开启 / `closed` 关闭；关闭后公开 API 返回 403，host/shorten 不变。站点与 shorten 均不过期。
 
-## 公开端（path 含 shorten，无需登录）
+## 公开端（path 含 shorten，登录拦截或签名认证）
 
 `host` 形态：`{origin}{prefix}/{shorten}`
 
@@ -87,7 +94,7 @@ npm i --save @kne/fastify-live-components-site
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `{host}/info` | `{ name, status, aiEnabled, defaultPermission }` |
+| GET | `{host}/info` | `{ name, status, aiEnabled, defaultPermission, capabilities }`；`capabilities` 含 `ai` / `fileTree` / `fileWrite` / `contentShare` / `history` / `auth` |
 | GET | `{host}/getFolderTree` | 文件树 |
 | GET | `{host}/get?id=` | 读文件（JSON：`{ id, name, permission, content }`） |
 | GET | `{prefix}/content/{contentShorten}` | 直出已保存 content（`text/plain`，无 `{code,data}`；不带站点 shorten） |
