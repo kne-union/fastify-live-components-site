@@ -46,6 +46,8 @@ module.exports = fp(async (fastify, options) => {
 
   const detailOf = row => Object.assign(summaryOf(row), { content: row.content || '' });
 
+  const rowsBytes = rows => Buffer.byteLength(JSON.stringify(rows.map(detailOf)), 'utf8');
+
   const listRows = (siteId, nodeId) =>
     models.history.findAll({
       where: { siteId, nodeId },
@@ -74,7 +76,7 @@ module.exports = fp(async (fastify, options) => {
     if (next.length > HISTORY_MAX_ENTRIES) {
       await drop(next.length - HISTORY_MAX_ENTRIES);
     }
-    while (next.length > 1 && JSON.stringify(next.map(detailOf)).length > HISTORY_MAX_BYTES) {
+    while (next.length > 1 && rowsBytes(next) > HISTORY_MAX_BYTES) {
       await drop(1);
     }
     return next;
@@ -108,14 +110,15 @@ module.exports = fp(async (fastify, options) => {
     const afterId = toId(body.afterId);
     if (afterId) {
       const afterIndex = rows.findIndex(row => String(row.id) === afterId);
-      const kept = afterIndex >= 0 ? rows.slice(0, afterIndex + 1) : [];
+      if (afterIndex < 0) {
+        throw new BadRequest('afterId 对应的历史记录不存在');
+      }
+      const kept = rows.slice(0, afterIndex + 1);
       const dropped = rows.slice(kept.length);
       for (const row of dropped) {
         await row.destroy();
       }
       rows = kept;
-    } else if (rows.length) {
-      // 未指定 afterId 时接在当前末尾，与编辑器本地历史一致
     }
 
     const created = await models.history.create({
@@ -136,7 +139,7 @@ module.exports = fp(async (fastify, options) => {
         await row.destroy();
       }
     }
-    while (rows.length > 1 && JSON.stringify(rows.map(detailOf)).length > maxBytes) {
+    while (rows.length > 1 && rowsBytes(rows) > maxBytes) {
       const [oldest] = rows.splice(0, 1);
       await oldest.destroy();
     }

@@ -621,6 +621,53 @@ describe('@kne/fastify-live-components-site', function () {
       expect(afterClear.entries).to.deep.equal([]);
     });
 
+    it('should reject unknown afterId without clearing history', async () => {
+      const first = (
+        await fastify.inject({
+          method: 'POST',
+          url: `${site.host}/history/append`,
+          payload: { id: file.id, content: 'v1' }
+        })
+      ).json();
+      const res = await fastify.inject({
+        method: 'POST',
+        url: `${site.host}/history/append`,
+        payload: { id: file.id, afterId: 'nonexistent', content: 'v2' }
+      });
+      expect(res.statusCode).to.equal(400);
+      const listed = (
+        await fastify.inject({ method: 'GET', url: `${site.host}/history/list?id=${file.id}` })
+      ).json();
+      expect(listed.entries.map(item => item.id)).to.deep.equal([first.id]);
+    });
+
+    it('should enforce maxBytes using UTF-8 byte length', async () => {
+      const longText = '中文内容'.repeat(60);
+      for (let i = 0; i < 2; i += 1) {
+        await fastify.inject({
+          method: 'POST',
+          url: `${site.host}/history/append`,
+          payload: { id: file.id, content: longText, maxBytes: 1000 }
+        });
+      }
+      const rows = await fastify.liveComponentsSite.models.history.findAll({ where: { nodeId: String(file.id) } });
+      const bytes = Buffer.byteLength(
+        JSON.stringify(
+          rows.map(row => ({
+            id: String(row.id),
+            createdAt: row.createdAt ? new Date(row.createdAt).getTime() : Date.now(),
+            action: row.action || 'edit',
+            label: row.label || '',
+            path: row.path || '',
+            content: row.content || ''
+          }))
+        ),
+        'utf8'
+      );
+      expect(rows.length).to.equal(1);
+      expect(bytes).to.be.at.most(1000);
+    });
+
     it('should drop history when the file is removed', async () => {
       await fastify.inject({
         method: 'POST',

@@ -21,6 +21,8 @@ const normalizeParts = parts =>
 const { createFastify } = require('./helpers/app');
 const { parsePackageInput, validateLivePackage, isValidPackagePath } = require('../libs/ai/validate-package');
 const { buildGenerateSystemPrompt, buildRefineSystemPrompt } = require('../libs/ai/prompts');
+const { ensureRemoteCatalog, getCacheDir } = require('../libs/ai/catalog');
+const { createSseWriter } = require('../libs/ai/run');
 
 const manifest = {
   specVersion: '1.0.0',
@@ -305,6 +307,39 @@ describe('AI .live 包规范 1.0.0', () => {
       const done = events[events.length - 1];
       expect(done.done).to.equal(true);
       expect(done.errors.join('\n')).to.include('内置名冲突');
+    });
+
+    it('should reject remote names/versions that escape the catalog cache dir', async () => {
+      const start = await fastify.inject({
+        method: 'POST',
+        url: `${site.host}/ai/start`,
+        payload: {
+          mode: 'generate',
+          messages: [{ role: 'user', content: 'hi' }],
+          files: validFiles,
+          remotes: [{ name: '../../../tmp/evil', version: 'v1' }]
+        }
+      });
+      expect(start.statusCode).to.equal(400);
+      expect(() => getCacheDir({}, '../../../tmp/evil', 'v1')).to.throw();
+      const result = await ensureRemoteCatalog({ name: '../../../tmp/evil', version: 'v1' }, {});
+      expect(result).to.equal(null);
+    });
+
+    it('should stop writing SSE after client disconnect', () => {
+      const chunks = [];
+      const raw = {
+        destroyed: true,
+        writableEnded: false,
+        on() {},
+        write(chunk) {
+          chunks.push(chunk);
+        }
+      };
+      const writer = createSseWriter({ raw });
+      expect(writer.write({ done: true })).to.equal(false);
+      expect(writer.write({ done: true })).to.equal(false);
+      expect(chunks).to.deep.equal([]);
     });
   });
 });
