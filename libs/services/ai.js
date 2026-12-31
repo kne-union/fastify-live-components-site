@@ -1,8 +1,8 @@
 const fp = require('fastify-plugin');
 const { Forbidden, BadRequest, NotFound } = require('http-errors');
-const { ensureRemotesCatalogs } = require('../ai/catalog');
+const { ensureRemotesCatalogs, isSafeCacheSegment } = require('../ai/catalog');
 const { createStreamJob, takeStreamJob } = require('../ai/stream-store');
-const { runAiStream } = require('../ai/run');
+const { runAiStream, createSseWriter } = require('../ai/run');
 const { parsePackageInput } = require('../ai/validate-package');
 const { normalizeHooks } = require('../utils/cors');
 
@@ -62,6 +62,13 @@ module.exports = fp(async (fastify, options) => {
     const mode = body.mode === 'generate' ? 'generate' : 'refine';
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const remotes = Array.isArray(body.remotes) ? body.remotes : [];
+    remotes.forEach((item, index) => {
+      const name = item && typeof item === 'object' ? item.name : item;
+      const version = item && typeof item === 'object' ? item.version : undefined;
+      if (!isSafeCacheSegment(name) || (version != null && version !== '' && !isSafeCacheSegment(version))) {
+        throw new BadRequest(`remotes[${index}] 的 name/version 非法`);
+      }
+    });
     const libs = Array.isArray(body.libs)
       ? body.libs
           .map(item => (item && typeof item === 'object' ? item.name : item))
@@ -113,15 +120,18 @@ module.exports = fp(async (fastify, options) => {
       'Access-Control-Allow-Origin': '*'
     });
 
+    const writer = createSseWriter(reply);
     try {
       if (!job.catalogs) {
         job.catalogs = await ensureRemotesCatalogs(job.remotes, job.catalogOptions || options);
       }
-      await runAiStream(job, reply);
+      await runAiStream(job, reply, writer);
     } catch (e) {
-      reply.raw.write(`data: ${JSON.stringify({ text: e.message || 'AI 流式失败', done: true })}\n\n`);
+      writer.write({ text: e.message || 'AI 流式失败', done: true });
     }
-    reply.raw.end();
+    if (!reply.raw.destroyed && !reply.raw.writableEnded) {
+      reply.raw.end();
+    }
   };
 
   Object.assign(fastify[options.name].services, {

@@ -33,9 +33,21 @@ const resolvePackageName = (remote, options) => {
   return `@kne-components/${remote.name}`;
 };
 
+const SAFE_CACHE_SEGMENT_REG = /^[A-Za-z0-9][A-Za-z0-9._~^-]{0,127}$/;
+
+const isSafeCacheSegment = value => typeof value === 'string' && SAFE_CACHE_SEGMENT_REG.test(value) && !value.includes('..');
+
 const getCacheDir = (options, remoteName, version) => {
-  const base = options.ai?.catalogCacheDir || path.resolve(__dirname, '../../data/ai-catalog');
-  return path.join(base, remoteName, version || 'latest');
+  const base = path.resolve(options.ai?.catalogCacheDir || path.resolve(__dirname, '../../data/ai-catalog'));
+  const safeVersion = version || 'latest';
+  if (!isSafeCacheSegment(remoteName) || !isSafeCacheSegment(safeVersion)) {
+    throw new Error(`非法的 remote 名称或版本: ${remoteName}@${safeVersion}`);
+  }
+  const dir = path.resolve(base, remoteName, safeVersion);
+  if (dir !== base && !dir.startsWith(`${base}${path.sep}`)) {
+    throw new Error(`缓存目录超出允许范围: ${remoteName}@${safeVersion}`);
+  }
+  return dir;
 };
 
 const isCacheComplete = dir => {
@@ -109,7 +121,13 @@ const ensureRemoteCatalog = async (remote, options) => {
     return null;
   }
 
-  const dir = getCacheDir(options, name, version);
+  let dir;
+  try {
+    dir = getCacheDir(options, name, version);
+  } catch (e) {
+    console.warn(`[ai-catalog] ${e.message}`);
+    return null;
+  }
   if (isCacheComplete(dir)) {
     const cached = await readCachedCatalog(dir, name, version);
     if ((cached.index || []).length || Object.keys(cached.components || {}).length) {
@@ -210,6 +228,7 @@ module.exports = {
   ensureRemoteCatalog,
   getExampleCode,
   getCacheDir,
+  isSafeCacheSegment,
   buildCatalogFromReadme,
   extractDocMd,
   resolvePackageName

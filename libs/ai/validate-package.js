@@ -1,3 +1,8 @@
+/**
+ * Live 包规范 1.0.0 校验器（服务端 AI 生成链路）。
+ * 与 @kne/live-package/src/validate.js 保持同一套规则；
+ * 修改任一处须同步另一处，并以 live-package-rfc/SPEC.zh-CN.md 为准。
+ */
 const LIVE_SPEC_VERSION = '1.0.0';
 const LIVE_MAX_DEPTH = 8;
 const LIVE_BUILTINS = ['React', 'Antd', 'props', 'render', 'PureGlobal', 'assets'];

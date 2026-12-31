@@ -9,8 +9,30 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
 const MAX_SNAPSHOT_BYTES = 120 * 1024;
 
-const writeSse = (reply, data) => {
-  reply.raw.write(`data: ${JSON.stringify(data)}\n\n`);
+const createSseWriter = reply => {
+  let closed = false;
+  const raw = reply?.raw;
+  const markClosed = () => {
+    closed = true;
+  };
+  if (raw && typeof raw.on === 'function') {
+    raw.on('close', markClosed);
+    raw.on('error', markClosed);
+  }
+  const write = data => {
+    if (closed || !raw || raw.destroyed || raw.writableEnded) {
+      closed = true;
+      return false;
+    }
+    try {
+      raw.write(`data: ${JSON.stringify(data)}\n\n`);
+      return true;
+    } catch {
+      closed = true;
+      return false;
+    }
+  };
+  return { write, isClosed: () => closed };
 };
 
 const byteLength = text => Buffer.byteLength(String(text || ''), 'utf8');
@@ -73,10 +95,11 @@ const parseManifestFromFiles = (files, fallback) => {
   }
 };
 
-const runAiStream = async (job, reply) => {
+const runAiStream = async (job, reply, writer = createSseWriter(reply)) => {
+  const writeSse = writer.write;
   const model = await job.getAIModel();
   if (!model) {
-    writeSse(reply, { text: 'AI model 未配置', done: true });
+    writeSse({ text: 'AI model 未配置', done: true });
     return;
   }
 
@@ -143,7 +166,9 @@ const runAiStream = async (job, reply) => {
       }
       workingFiles[path] = content;
       changedFiles[path] = content;
-      writeSse(reply, { file: path, content, done: false });
+      if (!writeSse({ file: path, content, done: false })) {
+        return { ok: false, errors: ['SSE 连接已关闭'] };
+      }
       return { ok: true, path };
     }
   });
@@ -176,13 +201,20 @@ const runAiStream = async (job, reply) => {
   });
 
   for await (const part of result.fullStream) {
+    if (writer.isClosed()) {
+      return;
+    }
     if (part.type === 'text-delta') {
       const text = part.text || part.delta || part.textDelta || '';
       if (text) {
         streamedText += text;
-        writeSse(reply, { text, done: false });
+        writeSse({ text, done: false });
       }
     }
+  }
+
+  if (writer.isClosed()) {
+    return;
   }
 
   let finalText = streamedText;
@@ -191,16 +223,16 @@ const runAiStream = async (job, reply) => {
     if (typeof fromResult === 'string' && fromResult) {
       if (!streamedText) {
         finalText = fromResult;
-        writeSse(reply, { text: fromResult, done: false });
+        writeSse({ text: fromResult, done: false });
       } else if (fromResult.length > streamedText.length && fromResult.startsWith(streamedText)) {
         const rest = fromResult.slice(streamedText.length);
         finalText = fromResult;
         if (rest) {
-          writeSse(reply, { text: rest, done: false });
+          writeSse({ text: rest, done: false });
         }
       } else if (!streamedText.trim() && fromResult.trim()) {
         finalText = fromResult;
-        writeSse(reply, { text: fromResult, done: false });
+        writeSse({ text: fromResult, done: false });
       }
     }
   } catch {
@@ -223,10 +255,11 @@ const runAiStream = async (job, reply) => {
     }
   }
 
-  writeSse(reply, donePayload);
+  writeSse(donePayload);
 };
 
 module.exports = {
+  createSseWriter,
   runAiStream,
   buildUserMessages,
   serializePackageSnapshot
